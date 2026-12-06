@@ -23,7 +23,7 @@ float scale;
 int colorID;
 int zOrder;
 };
-static std::vector g_capturedSample;
+static std::vector<SampleItem> g_capturedSample;
 static float g_sampleSpanX = 30.0f;
 class AutoDecoPopup : public geode::Popup {
 protected:
@@ -157,7 +157,7 @@ m_btnSpikes->setNormalImage(makeChoiceSprite(m_allowSpikes ? "Gai: BAT" : "Gai: 
 m_btnTrigger->setNormalImage(makeChoiceSprite(m_addPulseTrigger ? "Pulse Trig: BAT" : "Pulse Trig: TAT", m_addPulseTrigger, 82.f));
 }
 void onSelectStyle(CCObject* sender) {
-m_selectedStyle = static_cast(sender->getTag());
+m_selectedStyle = static_cast<DecoStyle>(sender->getTag());
 refreshUI();
 }
 void onToggleBlocks(CCObject*) {
@@ -229,7 +229,7 @@ obj->m_zOrder
 }
 m_selectedStyle = DecoStyle::CustomSample;
 refreshUI();
-int blocksWide = static_cast(g_sampleSpanX / 30.0f);
+int blocksWide = static_cast<int>(g_sampleSpanX / 30.0f);
 Notification::create(
 fmt::format("Da luu mau {} obj (Chu ky lap: {} o)!", g_capturedSample.size(), blocksWide),
 NotificationIcon::Success
@@ -272,8 +272,8 @@ std::set<std::pair<int, int>> occupiedCoords;
 for (unsigned int i = 0; i < selected->count(); ++i) {
 auto obj = typeinfo_cast<GameObject*>(selected->objectAtIndex(i));
 if (!isTargetObjectValid(obj)) continue;
-int gridX = static_cast(std::round(obj->getPositionX()));
-int gridY = static_cast(std::round(obj->getPositionY()));
+int gridX = static_cast<int>(std::round(obj->getPositionX()));
+int gridY = static_cast<int>(std::round(obj->getPositionY()));
 if (occupiedCoords.insert({gridX, gridY}).second) {
 validBlocks.push_back(obj);
 }
