@@ -1,12 +1,12 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/modify/EditorUI.hpp>
-#include 
-#include 
-#include 
-#include 
-#include 
-#include 
+#include <sstream>
+#include <vector>
+#include <cmath>
+#include <set>
+#include <algorithm>
+#include <utility>
 using namespace geode::prelude;
 enum class DecoStyle {
 Hell = 1,
