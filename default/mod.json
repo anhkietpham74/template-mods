@@ -1,15 +1,15 @@
 {
-    "geode": "6.0.0",
+    "geode": "v6.1.0",
     "gd": {
+        "win": "2.2091",
         "android": "2.2091"
     },
     "id": "customautodeco.mod",
     "name": "Custom AutoDeco",
-    "version": "1.0.0",
+    "version": "v1.0.0",
     "developer": "CustomAutoDeco",
     "description": "Free overlay decoration tool for the Geometry Dash editor.",
-    "tags": [
-        "editor",
-        "enhancement"
+    "platforms": [
+        "android64"
     ]
 }
