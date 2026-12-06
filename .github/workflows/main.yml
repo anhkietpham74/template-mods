@@ -9,14 +9,15 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: default
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare mod files
+        run: |
+          cp default/mod.json .
+          cp default/CMakeLists.txt .
+          cp -r default/src .
       - uses: geode-sdk/build-geode-mod-docker@v1
         with:
           target: android64
           upload: true
-          working-directory: default
           
