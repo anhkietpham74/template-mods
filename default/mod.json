@@ -4,12 +4,9 @@
         "win": "2.2091",
         "android": "2.2091"
     },
-    "id": "customautodeco.mod",
+    "id": "anhkiet.custom-autodeco",
     "name": "Custom AutoDeco",
     "version": "v1.0.0",
-    "developer": "CustomAutoDeco",
-    "description": "Free overlay decoration tool for the Geometry Dash editor.",
-    "platforms": [
-        "android64"
-    ]
+    "developer": "AnhKiet",
+    "description": "Free overlay decoration tool for Geometry Dash."
 }
