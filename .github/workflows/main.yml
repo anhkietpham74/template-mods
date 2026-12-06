@@ -1,14 +1,22 @@
 name: Build Geode Mod
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
-    uses: geode-sdk/build-geode-mod/.github/workflows/build.yml@v5
-    with:
-      working-directory: default
-      platforms: android64
-      
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: default
+    steps:
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod-docker@v1
+        with:
+          target: android64
+          upload: true
+          working-directory: default
+          
