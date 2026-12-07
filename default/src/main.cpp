@@ -691,3 +691,140 @@ protected:
         DecoPiece uniformPattern = !dna.innerPatterns.empty() ? dna.innerPatterns[0] : DecoPiece{211, 0.f, 0.35f, dna.coreBlock.detailCol, edgeColID, 3};
 
         float minX = 999999.f, maxX = -999999.f, topY = -999999.f;
+        for (size_t i = 0; i < validBlocks.size(); ++i) {
+            auto obj = validBlocks[i];
+            float x = obj->getPositionX();
+            float y = obj->getPositionY();
+            float rot = obj->getRotation();
+            float scale = obj->getScale();
+            int flipX = obj->isFlipX() ? 1 : 0;
+            int flipY = obj->isFlipY() ? 1 : 0;
+            int id = obj->m_objectID;
+
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y > topY) topY = y;
+
+            if (isRealSpikeID(id)) {
+                int fakeSpikeID = getMatchingFakeSpikeID(id);
+                objStream << "1," << fakeSpikeID
+                          << ",2," << x << ",3," << y
+                          << ",4," << flipX << ",5," << flipY
+                          << ",6," << rot << ",32," << scale
+                          << ",20,5,21," << dna.coreBlock.baseCol
+                          << ",22," << edgeColID << ",24,4;";
+                continue;
+            }
+
+            if (isSlopeID(id)) {
+                objStream << "1,503,2," << x << ",3," << y
+                          << ",4," << flipX << ",5," << flipY
+                          << ",6," << rot << ",32," << scale
+                          << ",20,3,21," << edgeColID << ",24,3;";
+                continue;
+            }
+
+            int gx = static_cast<int>(std::round(x / 30.f)) * 30;
+            int gy = static_cast<int>(std::round(y / 30.f)) * 30;
+            int colIdx = gx / 30;
+            int rowIdx = gy / 30;
+
+            bool hasTop = occupiedCoords.count({gx, gy + 30}) > 0;
+            bool hasBot = occupiedCoords.count({gx, gy - 30}) > 0;
+            bool hasLeft = occupiedCoords.count({gx - 30, gy}) > 0;
+            bool hasRight = occupiedCoords.count({gx + 30, gy}) > 0;
+            bool isCore = (hasTop && hasBot && hasLeft && hasRight);
+
+            // Layer 2 (20,2): Lõi nền đồng nhất
+            objStream << "1," << dna.coreBlock.id
+                      << ",2," << x << ",3," << y
+                      << ",6," << rot << ",32," << scale
+                      << ",20,2,21," << dna.coreBlock.baseCol
+                      << ",22," << dna.coreBlock.detailCol
+                      << ",24,1;";
+
+            // Layer 3 (20,3): Viền cạnh hở bằng ID 211 nén mỏng (128: ScaleX, 129: ScaleY) -> 0% dấu cộng (+)
+            if (!isCore) {
+                float edgeOff = 14.2f * scale;
+                float thick = 0.08f * scale;
+                if (!hasTop)   objStream << "1,211,2," << x << ",3," << (y + edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << edgeColID << ",24,5;";
+                if (!hasBot)   objStream << "1,211,2," << x << ",3," << (y - edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << edgeColID << ",24,5;";
+                if (!hasLeft)  objStream << "1,211,2," << (x - edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << edgeColID << ",24,5;";
+                if (!hasRight) objStream << "1,211,2," << (x + edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << edgeColID << ",24,5;";
+            }
+
+            // Layer 4 (20,4): Hoa văn trong ruột ĐỒNG NHẤT 1 KHỐI & chạy theo quy luật liên tục
+            float patOffY = computeContinuousPatternOffsetY(colIdx, rowIdx, 30.0f * scale);
+            float patScale = std::min(uniformPattern.scale, 0.36f) * scale;
+            objStream << "1," << uniformPattern.id
+                      << ",2," << x << ",3," << (y + patOffY)
+                      << ",6," << uniformPattern.rot << ",32," << patScale
+                      << ",20,4,21," << uniformPattern.baseCol
+                      << ",22," << uniformPattern.detailCol
+                      << ",24,3;";
+
+            // Layer 5 (20,5): Gai giả ngoài mọc đều đặn trên mặt hở (cách đều mỗi 3 cột)
+            if (!hasTop && allGameplayCoords.count({gx, gy + 30}) == 0 && (std::abs(colIdx) % 3 == 0)) {
+                objStream << "1,1889,2," << (x - 7.5f * scale) << ",3," << (y + 21.f * scale)
+                          << ",6,0,32," << (scale * 0.85f) << ",20,5,21," << dna.coreBlock.baseCol << ",22," << edgeColID << ",24,4;"
+                          << "1,1890,2," << (x + 2.5f * scale) << ",3," << (y + 19.f * scale)
+                          << ",6,0,32," << (scale * 0.75f) << ",20,5,21," << dna.coreBlock.baseCol << ",22," << edgeColID << ",24,4;"
+                          << "1,1891,2," << (x + 10.5f * scale) << ",3," << (y + 17.f * scale)
+                          << ",6,0,32," << (scale * 0.65f) << ",20,5,21," << dna.coreBlock.baseCol << ",22," << edgeColID << ",24,4;";
+            }
+        }
+
+        // Layer 6 (20,6): Tự động kiểm tra nhạc để đặt Cục Lệnh Đổi Màu + Trigger BPM
+        int songID = 0;
+        bool hasSong = levelHasMusic(editorLayer, songID);
+        generateColorAndMusicTriggers(objStream, minX, maxX, topY, dna, hasSong);
+
+        std::string finalStr = objStream.str();
+        if (!finalStr.empty()) {
+            editorLayer->createObjectsFromString(finalStr, false, false);
+        }
+
+        this->onClose(nullptr);
+        Notification::create(
+            fmt::format("Hoan tat Gen {} ({})!", m_selectedSlot + 1, hasSong ? "Co Nhac -> Cuc Mau + Trigger BPM" : "Khong Nhac -> Chi Cuc Mau"),
+            NotificationIcon::Success
+        )->show();
+    }
+
+public:
+    static AutoDecoPopup* create(EditorUI* editorUI) {
+        auto ret = new AutoDecoPopup();
+        if (ret && ret->init(editorUI)) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
+class $modify(MyEditorUI, EditorUI) {
+    bool init(LevelEditorLayer* editorLayer) {
+        if (!EditorUI::init(editorLayer)) return false;
+
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto menu = CCMenu::create();
+        menu->setPosition({0.f, 0.f});
+        this->addChild(menu, 100);
+
+        auto spr = ButtonSprite::create("DECO", "goldFont.fnt", "GJ_button_01.png", 0.6f);
+        auto btn = CCMenuItemSpriteExtra::create(
+            spr, this, menu_selector(MyEditorUI::onOpenAutoDeco)
+        );
+        btn->setPosition({45.f, winSize.height - 135.f});
+        menu->addChild(btn);
+
+        return true;
+    }
+
+    void onOpenAutoDeco(CCObject*) {
+        if (auto popup = AutoDecoPopup::create(this)) {
+            popup->show();
+        }
+    }
+};
