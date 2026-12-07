@@ -22,11 +22,11 @@ struct SampleItem {
 
 struct StylePalette {
     const char* name;
-    ccColor3B c10_base;    // Layer 2: Ruột tối sâu
-    ccColor3B c11_edge;    // Layer 3: Viền trắng/sáng cạnh hở
-    ccColor3B c12_detail;  // Layer 2 & 5: Đại kết cấu & Chi tiết ruột
-    ccColor3B c13_grad;    // Layer 1 & 4: Chuyển sắc dính viền & Hào quang
-    ccColor3B c14_fx;      // Layer 5 & 6: Hạt sáng & Hiệu ứng Trigger
+    ccColor3B c10_base;    // Layer 2: Lõi nền khối
+    ccColor3B c11_edge;    // Layer 3: Viền sáng cạnh hở
+    ccColor3B c12_detail;  // Layer 4: Chi tiết bên trong lòng khối
+    ccColor3B c13_grad;    // Layer 1 & 4: Chuyển sắc & Hào quang
+    ccColor3B c14_fx;      // Layer 5 & 6: Điểm nhấn & Hiệu ứng Trigger
     bool blending;
 };
 
@@ -56,15 +56,15 @@ protected:
     bool m_allowBlocks = true;
     bool m_allowSlopes = true;
     bool m_allowSpikes = false;
-    bool m_macroCore = true;      // Đại kết cấu khi ruột khối lớn
-    bool m_musicTriggers = true;  // Lớp 6: Trigger & Hiệu ứng riêng biệt
+    bool m_innerDeco = true;
+    bool m_musicTriggers = true;
 
     std::vector<CCMenuItemSpriteExtra*> m_styleButtons;
     CCMenuItemSpriteExtra* m_btnCustom = nullptr;
     CCMenuItemSpriteExtra* m_btnBlocks = nullptr;
     CCMenuItemSpriteExtra* m_btnSlopes = nullptr;
     CCMenuItemSpriteExtra* m_btnSpikes = nullptr;
-    CCMenuItemSpriteExtra* m_btnMacro = nullptr;
+    CCMenuItemSpriteExtra* m_btnInner = nullptr;
     CCMenuItemSpriteExtra* m_btnTrigger = nullptr;
     CCMenuItemSpriteExtra* m_btnMode = nullptr;
 
@@ -83,7 +83,7 @@ protected:
         if (!Popup::init(470.f, 315.f)) return false;
 
         m_editorUI = editorUI;
-        this->setTitle("AUTO DECO v8.0 - 6 LAYERS & ALL BLOCKS");
+        this->setTitle("AUTO DECO v9.0 - ZERO-DRIFT INSIDE DECO");
 
         auto winSize = m_mainLayer->getContentSize();
         auto menu = CCMenu::create();
@@ -143,7 +143,7 @@ protected:
         previewBox->setPosition({350.f, 200.f});
         m_mainLayer->addChild(previewBox);
 
-        auto lblPreview = CCLabelBMFont::create("XEM TRUOC VIEN LIEN & DAI KET CAU", "bigFont.fnt");
+        auto lblPreview = CCLabelBMFont::create("XEM TRUOC TRUC TIEP (100% KHOP)", "bigFont.fnt");
         lblPreview->setScale(0.24f);
         lblPreview->setColor({120, 255, 160});
         lblPreview->setPosition({350.f, 263.f});
@@ -177,11 +177,11 @@ protected:
         m_btnSpikes->setPosition({422.f, 106.f});
         menu->addChild(m_btnSpikes);
 
-        m_btnMacro = CCMenuItemSpriteExtra::create(
-            makeChoiceSprite("Ruot Lon: BAT", true, 66.f), this, menu_selector(AutoDecoPopup::onToggleMacro)
+        m_btnInner = CCMenuItemSpriteExtra::create(
+            makeChoiceSprite("Trong Ruot: BAT", true, 66.f), this, menu_selector(AutoDecoPopup::onToggleInner)
         );
-        m_btnMacro->setPosition({278.f, 78.f});
-        menu->addChild(m_btnMacro);
+        m_btnInner->setPosition({278.f, 78.f});
+        menu->addChild(m_btnInner);
 
         m_btnTrigger = CCMenuItemSpriteExtra::create(
             makeChoiceSprite("Lop FX: BAT", true, 66.f), this, menu_selector(AutoDecoPopup::onToggleTrigger)
@@ -204,7 +204,7 @@ protected:
 
         refreshUI();
         return true;
-}
+    }
     StylePalette getActivePalette() {
         if (m_selectedStyle >= 1 && m_selectedStyle <= 10) {
             StylePalette p = g_palettes[m_selectedStyle];
@@ -230,8 +230,16 @@ protected:
         return std::abs(h ^ (h >> 16)) % 100;
     }
 
+    // Trả về ID gai giả tương ứng 1:1 với cỡ gai thật (To: 8->1889, Vừa: 39->1890, Nhỏ: 103->1891)
+    int getMatchingFakeSpikeID(int realID) {
+        if (realID == 8 || realID == 135 || realID == 177) return 1889;   // Cỡ Lớn (1.0)
+        if (realID == 39 || realID == 178) return 1890;                    // Cỡ Vừa (0.75)
+        if (realID == 103 || realID == 179) return 1891;                   // Cỡ Nhỏ (0.50)
+        return 0;
+    }
+
     bool isRealSpikeID(int id) {
-        return (id == 8 || id == 39 || id == 103 || id == 135 || id == 177 || id == 178 || id == 179);
+        return getMatchingFakeSpikeID(id) != 0;
     }
 
     bool isSlopeID(int id) {
@@ -259,7 +267,7 @@ protected:
         if (isRealSpikeID(id)) return m_allowSpikes;
         if (isSlopeID(id)) return m_allowSlopes;
 
-        bool isAlreadyDeco = (id == 211 || id == 503 || id == 506 || id == 1011 || id == 1889);
+        bool isAlreadyDeco = (id == 211 || id == 467 || id == 503 || id == 506 || id == 508 || id == 1011 || id == 1889 || id == 1890 || id == 1891);
         if (isAlreadyDeco) return false;
 
         return m_allowBlocks;
@@ -284,7 +292,7 @@ protected:
         node->drawPolygon(world, 4, fill, borderW, border);
     }
 
-    void drawFakeSpikePreview(CCDrawNode* node, float cx, float cy, float halfW, float halfH, float rotDeg, ccColor4F fill, ccColor4F border) {
+    void drawSpikePreview(CCDrawNode* node, float cx, float cy, float halfW, float halfH, float rotDeg, ccColor4F fill, ccColor4F border) {
         float rad = -rotDeg * (3.14159265f / 180.0f);
         float c = std::cos(rad);
         float s = std::sin(rad);
@@ -299,7 +307,7 @@ protected:
             world[k].x = cx + (local[k].x * c - local[k].y * s);
             world[k].y = cy + (local[k].x * s + local[k].y * c);
         }
-        node->drawPolygon(world, 3, fill, 0.9f, border);
+        node->drawPolygon(world, 3, fill, 1.0f, border);
     }
 
     void drawSlopePreview(CCDrawNode* node, float cx, float cy, float halfW, float halfH, float rotDeg, bool flipX, bool flipY, ccColor4F fill, float borderW, ccColor4F border) {
@@ -320,14 +328,14 @@ protected:
             world[k].y = cy + (local[k].x * s + local[k].y * c);
         }
         node->drawPolygon(world, 3, fill, borderW, border);
-    }
+}
     void updateLivePreview() {
         if (!m_previewCanvas || !m_editorUI) return;
         m_previewCanvas->clear();
 
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            if (m_previewInfoLabel) m_previewInfoLabel->setString("Boi den gameplay de xem 6 lop truc tiep!");
+            if (m_previewInfoLabel) m_previewInfoLabel->setString("Boi den gameplay de xem 1:1 truc tiep!");
             return;
         }
 
@@ -362,10 +370,18 @@ protected:
             float px = (obj->getPositionX() - centerX) * fitScale;
             float py = (obj->getPositionY() - centerY) * fitScale;
             float half = 15.0f * obj->getScale() * fitScale;
-            drawRotatedQuad(
-                m_previewCanvas, px, py, half, half, obj->getRotation(),
-                {0.12f, 0.12f, 0.16f, 0.45f}, 0.6f, {0.45f, 0.45f, 0.52f, 0.6f}
-            );
+            int id = obj->m_objectID;
+
+            if (isRealSpikeID(id)) {
+                int fakeID = getMatchingFakeSpikeID(id);
+                float sizeMult = (fakeID == 1889) ? 1.0f : ((fakeID == 1890) ? 0.72f : 0.48f);
+                drawSpikePreview(m_previewCanvas, px, py, half * sizeMult, half * sizeMult, obj->getRotation(), {0.15f, 0.15f, 0.2f, 0.5f}, {0.5f, 0.5f, 0.6f, 0.7f});
+            } else {
+                drawRotatedQuad(
+                    m_previewCanvas, px, py, half, half, obj->getRotation(),
+                    {0.12f, 0.12f, 0.16f, 0.45f}, 0.6f, {0.45f, 0.45f, 0.52f, 0.6f}
+                );
+            }
         }
 
         std::vector<GameObject*> validBlocks;
@@ -383,7 +399,6 @@ protected:
         ccColor4F cBase = {pal.c10_base.r / 255.f, pal.c10_base.g / 255.f, pal.c10_base.b / 255.f, 0.95f};
         ccColor4F cEdge = {pal.c11_edge.r / 255.f, pal.c11_edge.g / 255.f, pal.c11_edge.b / 255.f, 0.95f};
         ccColor4F cDet  = {pal.c12_detail.r / 255.f, pal.c12_detail.g / 255.f, pal.c12_detail.b / 255.f, 0.92f};
-        ccColor4F cGrad = {pal.c13_grad.r / 255.f, pal.c13_grad.g / 255.f, pal.c13_grad.b / 255.f, 0.40f};
 
         for (auto obj : validBlocks) {
             float x = obj->getPositionX();
@@ -397,51 +412,35 @@ protected:
             float rot = obj->getRotation();
             int id = obj->m_objectID;
 
-            bool hasTop = occupied.count({gx, gy + 30}) > 0;
-            bool hasBot = occupied.count({gx, gy - 30}) > 0;
-            bool hasLeft = occupied.count({gx - 30, gy}) > 0;
-            bool hasRight = occupied.count({gx + 30, gy}) > 0;
-            bool isCore = (hasTop && hasBot && hasLeft && hasRight);
-
-            if (isSlopeID(id)) {
+            if (isRealSpikeID(id)) {
+                int fakeID = getMatchingFakeSpikeID(id);
+                float sizeMult = (fakeID == 1889) ? 1.0f : ((fakeID == 1890) ? 0.72f : 0.48f);
+                drawSpikePreview(m_previewCanvas, px, py, half * sizeMult, half * sizeMult, rot, cBase, cEdge);
+            } else if (isSlopeID(id)) {
                 float halfW = isWideSlope2x1(id) ? (half * 2.0f) : half;
                 drawSlopePreview(m_previewCanvas, px, py, halfW, half, rot, obj->isFlipX(), obj->isFlipY(), cBase, 1.3f, cEdge);
             } else {
-                // Layer 2: Nền khối liền mạch (không vẽ đường kẻ giữa các khối liền kề)
+                bool hasTop = occupied.count({gx, gy + 30}) > 0;
+                bool hasBot = occupied.count({gx, gy - 30}) > 0;
+                bool hasLeft = occupied.count({gx - 30, gy}) > 0;
+                bool hasRight = occupied.count({gx + 30, gy}) > 0;
+
                 drawRotatedQuad(m_previewCanvas, px, py, half, half, rot, cBase, 0.f, {0,0,0,0});
 
-                // Layer 3: Chỉ vẽ đường viền sáng ở đúng các cạnh hở (Top, Bot, Left, Right)
-                if (!hasTop) {
-                    m_previewCanvas->drawSegment({px - half, py + half}, {px + half, py + half}, 1.0f, cEdge);
-                    drawRotatedQuad(m_previewCanvas, px, py + half * 0.65f, half, half * 0.35f, 0.f, cGrad, 0.f, {0,0,0,0});
-                }
-                if (!hasBot) {
-                    m_previewCanvas->drawSegment({px - half, py - half}, {px + half, py - half}, 1.0f, cEdge);
-                }
-                if (!hasLeft) {
-                    m_previewCanvas->drawSegment({px - half, py - half}, {px - half, py + half}, 1.0f, cEdge);
-                }
-                if (!hasRight) {
-                    m_previewCanvas->drawSegment({px + half, py - half}, {px + half, py + half}, 1.0f, cEdge);
-                }
+                if (!hasTop) m_previewCanvas->drawSegment({px - half, py + half}, {px + half, py + half}, 1.0f, cEdge);
+                if (!hasBot) m_previewCanvas->drawSegment({px - half, py - half}, {px + half, py - half}, 1.0f, cEdge);
+                if (!hasLeft) m_previewCanvas->drawSegment({px - half, py - half}, {px - half, py + half}, 1.0f, cEdge);
+                if (!hasRight) m_previewCanvas->drawSegment({px + half, py - half}, {px + half, py + half}, 1.0f, cEdge);
 
-                // Đại kết cấu cụm lớn khi ruột rộng >= 2x2
-                if (m_macroCore && isCore && getSpatialHash(gx, gy) >= 75) {
-                    drawRotatedQuad(m_previewCanvas, px, py, half * 1.15f, half * 1.15f, rot + 45.f, cDet, 0.8f, cEdge);
-                }
-
-                // Layer 5: Cụm gai giả trang trí viền trắng (Lớn - Vừa - Nhỏ) trên mặt hở
-                if (!hasTop && getSpatialHash(gx, gy) % 3 == 0) {
-                    drawFakeSpikePreview(m_previewCanvas, px - half * 0.45f, py + half * 1.35f, half * 0.28f, half * 0.35f, 0.f, cBase, cEdge);
-                    drawFakeSpikePreview(m_previewCanvas, px + half * 0.15f, py + half * 1.25f, half * 0.20f, half * 0.25f, 0.f, cBase, cEdge);
-                    drawFakeSpikePreview(m_previewCanvas, px + half * 0.60f, py + half * 1.18f, half * 0.14f, half * 0.18f, 0.f, cBase, cEdge);
+                if (m_innerDeco && getSpatialHash(gx, gy) >= 50) {
+                    drawRotatedQuad(m_previewCanvas, px, py, half * 0.45f, half * 0.45f, rot + 45.f, cDet, 0.f, {0,0,0,0});
                 }
             }
         }
 
         if (m_previewInfoLabel) {
             m_previewInfoLabel->setString(
-                fmt::format("{} | {} khoi (6-Layer & Fake Spikes)", pal.name, validBlocks.size()).c_str()
+                fmt::format("{} | {} khoi (1:1 Zero-Drift)", pal.name, validBlocks.size()).c_str()
             );
         }
     }
@@ -458,8 +457,8 @@ protected:
 
         m_btnBlocks->setNormalImage(makeChoiceSprite(m_allowBlocks ? "Khoi: BAT" : "Khoi: TAT", m_allowBlocks, 66.f));
         m_btnSlopes->setNormalImage(makeChoiceSprite(m_allowSlopes ? "Doc: BAT" : "Doc: TAT", m_allowSlopes, 66.f));
-        m_btnSpikes->setNormalImage(makeChoiceSprite(m_allowSpikes ? "Gai: BAT" : "Gai: TAT", m_allowSpikes, 66.f));
-        m_btnMacro->setNormalImage(makeChoiceSprite(m_macroCore ? "Ruot Lon: BAT" : "Ruot Lon: TAT", m_macroCore, 66.f));
+        m_btnSpikes->setNormalImage(makeChoiceSprite(m_allowSpikes ? "Gai 1:1: BAT" : "Gai 1:1: TAT", m_allowSpikes, 66.f));
+        m_btnInner->setNormalImage(makeChoiceSprite(m_innerDeco ? "Trong Ruot: BAT" : "Trong Ruot: TAT", m_innerDeco, 66.f));
         m_btnTrigger->setNormalImage(makeChoiceSprite(m_musicTriggers ? "Lop FX: BAT" : "Lop FX: TAT", m_musicTriggers, 66.f));
 
         const char* modeNames[4] = {"Mode: Cube", "Mode: Wave", "Mode: Ball", "Mode: Ship"};
@@ -472,7 +471,7 @@ protected:
     void onToggleBlocks(CCObject*) { m_allowBlocks = !m_allowBlocks; refreshUI(); }
     void onToggleSlopes(CCObject*) { m_allowSlopes = !m_allowSlopes; refreshUI(); }
     void onToggleSpikes(CCObject*) { m_allowSpikes = !m_allowSpikes; refreshUI(); }
-    void onToggleMacro(CCObject*) { m_macroCore = !m_macroCore; refreshUI(); }
+    void onToggleInner(CCObject*) { m_innerDeco = !m_innerDeco; refreshUI(); }
     void onToggleTrigger(CCObject*) { m_musicTriggers = !m_musicTriggers; refreshUI(); }
     void onCycleGamemode(CCObject*) { m_activeGamemode = (m_activeGamemode + 1) % 4; m_selectedStyle = 5; refreshUI(); }
     void onCaptureSample(CCObject*) {
@@ -555,7 +554,6 @@ protected:
         setEditorColorSafe(effMgr, 14, pal.c14_fx, true);
     }
 
-    // Đặt toàn bộ chuỗi Trigger (Color + Pulse + Alpha) trên Layer 6 riêng biệt (mã thuộc tính 20,6)
     void generateMusicSyncTriggers(std::stringstream& objStream, float minX, float maxX, float topY, const StylePalette& pal) {
         float beatStep = 120.0f;
         int beatIdx = 0;
@@ -563,12 +561,10 @@ protected:
         for (float tx = minX; tx <= maxX; tx += beatStep) {
             float ty = topY + 85.0f;
 
-            // Pulse Trigger (ID 1006) trên Layer 6
             objStream << "1,1006,2," << tx << ",3," << ty
                       << ",20,6,51,11,7," << pal.c11_edge.r << ",8," << pal.c11_edge.g << ",9," << pal.c11_edge.b
                       << ",10,0.22,45,0.04;";
 
-            // Color Trigger (ID 899) luân phiên đổi màu Hào quang & Chuyển sắc (Ch 13) trên Layer 6
             if (beatIdx % 2 == 0) {
                 ccColor3B altCol = (beatIdx % 4 == 0) ? pal.c13_grad : pal.c12_detail;
                 objStream << "1,899,2," << tx << ",3," << (ty + 30.0f)
@@ -576,7 +572,6 @@ protected:
                           << ",10,0.35,36,1;";
             }
 
-            // Alpha Trigger (ID 1007) nhấp nháy lớp chi tiết/hạt sáng (Ch 14) trên Layer 6
             float targetAlpha = (beatIdx % 2 == 0) ? 0.90f : 0.30f;
             objStream << "1,1007,2," << tx << ",3," << (ty + 60.0f)
                       << ",20,6,51,14,35," << targetAlpha << ",10,0.30;";
@@ -584,16 +579,17 @@ protected:
             beatIdx++;
         }
     }
+
     void onDecorate(CCObject*) {
         if (!m_editorUI) return;
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("AutoDeco v8.0", "Hay boi den gameplay can trang tri truoc!", "OK")->show();
+            FLAlertLayer::create("AutoDeco v9.0", "Hay boi den gameplay can trang tri truoc!", "OK")->show();
             return;
         }
 
         if (m_selectedStyle == 11 && g_capturedSample.empty()) {
-            FLAlertLayer::create("AutoDeco v8.0", "Chua co mau nao! Hay bam LUU MAU truoc.", "OK")->show();
+            FLAlertLayer::create("AutoDeco v9.0", "Chua co mau nao! Hay bam LUU MAU truoc.", "OK")->show();
             return;
         }
 
@@ -602,7 +598,6 @@ protected:
 
         std::vector<GameObject*> validBlocks;
         std::set<std::pair<int, int>> occupiedCoords;
-        std::set<std::pair<int, int>> allGameplayCoords;
 
         for (unsigned int i = 0; i < selected->count(); ++i) {
             auto obj = typeinfo_cast<GameObject*>(selected->objectAtIndex(i));
@@ -610,7 +605,6 @@ protected:
 
             int gx = static_cast<int>(std::round(obj->getPositionX()));
             int gy = static_cast<int>(std::round(obj->getPositionY()));
-            allGameplayCoords.insert({gx, gy});
 
             if (isTargetObjectValid(obj) && occupiedCoords.insert({gx, gy}).second) {
                 validBlocks.push_back(obj);
@@ -618,7 +612,7 @@ protected:
         }
 
         if (validBlocks.empty()) {
-            FLAlertLayer::create("AutoDeco v8.0", "Khong tim thay khoi hop le nao!", "OK")->show();
+            FLAlertLayer::create("AutoDeco v9.0", "Khong tim thay khoi hop le nao!", "OK")->show();
             return;
         }
 
@@ -635,8 +629,7 @@ protected:
         float topY = validBlocks.front()->getPositionY();
         for (auto obj : validBlocks) {
             if (obj->getPositionY() > topY) topY = obj->getPositionY();
-        }
-
+}
         if (m_selectedStyle == 11) {
             float lastTileAnchorX = -999999.f;
             for (auto obj : validBlocks) {
@@ -667,6 +660,29 @@ protected:
                 int flipY = obj->isFlipY() ? 1 : 0;
                 int id = obj->m_objectID;
 
+                // 1. Khớp 1:1 kích thước Gai Thật -> Gai Giả không hitbox (To 1889, Vừa 1890, Nhỏ 1891)
+                if (isRealSpikeID(id)) {
+                    int fakeSpikeID = getMatchingFakeSpikeID(id);
+                    objStream << "1," << fakeSpikeID
+                              << ",2," << x << ",3," << y
+                              << ",4," << flipX << ",5," << flipY
+                              << ",6," << rot << ",32," << scale
+                              << ",20,5,21,10,22,11,24,4;";
+                    continue;
+                }
+
+                // 2. Xử lý Dốc chéo chuẩn tâm & giữ nguyên scale 1.0 * obj->getScale()
+                if (isSlopeID(id)) {
+                    int slopeDecoID = (m_selectedStyle == 9) ? (isWideSlope2x1(id) ? 331 : 330) : 503;
+                    objStream << "1," << slopeDecoID
+                              << ",2," << x << ",3," << y
+                              << ",4," << flipX << ",5," << flipY
+                              << ",6," << rot << ",32," << scale
+                              << ",20,3,21,13,22,11,24,3;";
+                    continue;
+                }
+
+                // 3. Khối vuông: Kiểm tra 4 cạnh hở (Top, Bot, Left, Right)
                 int gx = static_cast<int>(std::round(x));
                 int gy = static_cast<int>(std::round(y));
 
@@ -676,98 +692,62 @@ protected:
                 bool hasRight = occupiedCoords.count({gx + 30, gy}) > 0;
                 bool isCore = (hasTop && hasBot && hasLeft && hasRight);
                 int hash = getSpatialHash(gx, gy);
-                                // Layer 1 (20,1): Hào quang môi trường khổ lớn tạo chiều sâu
+
+                // Layer 1 (20,1): Hào quang môi trường phía sau (Z -3)
                 if (!isCore && i % 3 == 0) {
                     objStream << "1,503,2," << x << ",3," << y << ",6," << rot
                               << ",32," << (scale * 1.85f) << ",20,1,21,13,24,-3;";
                 }
 
-                // Layer 2 (20,2): Nền khối liền mạch + Đại kết cấu cụm lớn khi ruột rộng
+                // Layer 2 (20,2): Lõi khối nền chuẩn 1.0x (Z 1)
                 int coreBlockID = (m_selectedStyle == 2 || m_selectedStyle == 7 || m_selectedStyle == 8) ? 467 : 211;
                 objStream << "1," << coreBlockID << ",2," << x << ",3," << y << ",6," << rot
                           << ",32," << scale << ",20,2,21,10,24,1;";
 
-                if (m_macroCore && isCore && hash >= 65) {
-                    int macroID = (m_selectedStyle == 2) ? 1831 : ((m_selectedStyle == 8 || m_selectedStyle == 10) ? 1011 : 731);
-                    objStream << "1," << macroID << ",2," << x << ",3," << y << ",6," << (rot + 45.f)
-                              << ",32," << (scale * 1.40f) << ",20,2,21,12,24,2;";
-                }
-
-                // Layer 3 (20,3): Đường viền sáng mảnh (ID 1753) nằm KHÍT 100% 4 mép ngoài cùng (không bao giờ cắt ngang ruột)
-                if (!isSlopeID(id) && !isCore) {
-                    if (!hasLeft) {
-                        objStream << "1,1753,2," << x << ",3," << y << ",6,0,32," << scale << ",20,3,21,11,24,5;";
-                    }
-                    if (!hasRight) {
-                        objStream << "1,1753,2," << x << ",3," << y << ",6,180,32," << scale << ",20,3,21,11,24,5;";
-                    }
+                // Layer 3 (20,3): Khối chuyển sắc & viền sáng 1.9 chuẩn tâm 1.0x (KHÔNG DÙNG ID 1753, KHÔNG BỊ BIẾN DẠNG)
+                if (!isCore) {
                     if (!hasTop) {
-                        objStream << "1,1753,2," << x << ",3," << y << ",6,90,32," << scale << ",20,3,21,11,24,5;";
+                        objStream << "1,506,2," << x << ",3," << y << ",6,0,32," << scale << ",20,3,21,13,22,11,24,3;";
                     }
                     if (!hasBot) {
-                        objStream << "1,1753,2," << x << ",3," << y << ",6,-90,32," << scale << ",20,3,21,11,24,5;";
+                        objStream << "1,506,2," << x << ",3," << y << ",6,180,32," << scale << ",20,3,21,13,22,11,24,3;";
                     }
-                } else if (isSlopeID(id)) {
-                    int slopeDecoID = (m_selectedStyle == 9) ? (isWideSlope2x1(id) ? 331 : 330) : 503;
-                    objStream << "1," << slopeDecoID << ",2," << x << ",3," << y << ",4," << flipX << ",5," << flipY
-                              << ",6," << rot << ",32," << scale << ",20,3,21,13,22,11,24,3;";
+                    if (!hasLeft) {
+                        objStream << "1,506,2," << x << ",3," << y << ",6,-90,32," << scale << ",20,3,21,13,22,11,24,3;";
+                    }
+                    if (!hasRight) {
+                        objStream << "1,506,2," << x << ",3," << y << ",6,90,32," << scale << ",20,3,21,13,22,11,24,3;";
+                    }
                 }
 
-                // Layer 4 (20,4) & Layer 5 (20,5): Đa dạng khối chi tiết ruột + Cụm 3 Gai Giả viền trắng trên đỉnh
-                if (m_selectedStyle != 9) {
-                    // Chi tiết đa tầng bên trong ruột khối (tăng mật độ cho cả 10 mẫu)
-                    if (hash >= 45) {
-                        int innerID = 1754;
-                        float innerRot = rot;
-                        float innerScale = scale * 0.45f;
+                // Layer 4 (20,4): Trang trí trực tiếp bên trong lòng khối (Zero-Drift Inside Deco, scale <= 0.70x)
+                if (m_innerDeco && m_selectedStyle != 9 && hash >= 45) {
+                    int innerID = 1754;
+                    float innerRot = rot;
+                    float innerScale = scale * 0.45f;
 
-                        if (m_selectedStyle == 1 || m_selectedStyle == 6) {
-                            innerID = (hash % 2 == 0) ? 508 : 467; innerRot = (hash % 4) * 90.f; innerScale = scale * 0.55f;
-                        } else if (m_selectedStyle == 2) {
-                            innerID = (hash % 2 == 0) ? 731 : 1831; innerRot = 0.f; innerScale = scale * 0.65f;
-                        } else if (m_selectedStyle == 3) {
-                            innerID = 211; innerRot = 45.f; innerScale = scale * 0.36f;
-                        } else if (m_selectedStyle == 4 || m_selectedStyle == 5) {
-                            innerID = (hash % 2 == 0) ? 1011 : 467; innerRot = 0.f; innerScale = scale * 0.52f;
-                        } else if (m_selectedStyle == 7) {
-                            innerID = 468; innerRot = 45.f; innerScale = scale * 0.50f;
-                        } else if (m_selectedStyle == 8 || m_selectedStyle == 10) {
-                            innerID = (hash % 2 == 0) ? 1754 : 1011; innerRot = (hash % 8) * 45.f; innerScale = scale * 0.55f;
-                        }
-
-                        objStream << "1," << innerID << ",2," << x << ",3," << y
-                                  << ",6," << innerRot << ",32," << innerScale
-                                  << ",20,4,21,12,24,3;";
+                    if (m_selectedStyle == 1 || m_selectedStyle == 6) {
+                        innerID = 508; innerRot = (hash % 4) * 90.f; innerScale = scale * 0.55f;
+                    } else if (m_selectedStyle == 2) {
+                        innerID = (hash % 2 == 0) ? 731 : 1831; innerRot = 0.f; innerScale = scale * 0.65f;
+                    } else if (m_selectedStyle == 3) {
+                        innerID = 211; innerRot = 45.f; innerScale = scale * 0.36f;
+                    } else if (m_selectedStyle == 4 || m_selectedStyle == 5) {
+                        innerID = (hash % 2 == 0) ? 1011 : 467; innerRot = 0.f; innerScale = scale * 0.50f;
+                    } else if (m_selectedStyle == 7) {
+                        innerID = 468; innerRot = 45.f; innerScale = scale * 0.48f;
+                    } else if (m_selectedStyle == 8 || m_selectedStyle == 10) {
+                        innerID = (hash % 2 == 0) ? 1754 : 1011; innerRot = (hash % 8) * 45.f; innerScale = scale * 0.52f;
                     }
 
-                    // Mặt trên hở & không có gai gameplay: Mọc bộ 3 Gai Giả viền trắng (ID 1889, 1890, 1891) giống hệt Xem Trước
-                    if (!hasTop && allGameplayCoords.count({gx, gy + 30}) == 0) {
-                        if (hash % 3 == 0) {
-                            objStream << "1,1889,2," << (x - 7.5f * scale) << ",3," << (y + 21.f * scale)
-                                      << ",6,0,32," << (scale * 0.85f) << ",20,5,21,10,22,11,24,4;"
-                                      << "1,1890,2," << (x + 2.5f * scale) << ",3," << (y + 19.f * scale)
-                                      << ",6,0,32," << (scale * 0.75f) << ",20,5,21,10,22,11,24,4;"
-                                      << "1,1891,2," << (x + 10.5f * scale) << ",3," << (y + 17.f * scale)
-                                      << ",6,0,32," << (scale * 0.65f) << ",20,5,21,10,22,11,24,4;";
-                        }
-
-                        // Hạt sáng khoảng không phía trên
-                        if (hash % 4 == 1) {
-                            objStream << "1,1754,2," << x << ",3," << (y + 52.f * scale)
-                                      << ",6,45,32," << (scale * 0.40f) << ",20,5,21,14,24,5;";
-                        }
-                    }
-
-                    // Mặt dưới trần hở: Rủ gai giả ngược xuống dưới
-                    if (!hasBot && allGameplayCoords.count({gx, gy - 30}) == 0 && hash % 3 == 1) {
-                        objStream << "1,1890,2," << x << ",3," << (y - 21.f * scale)
-                                  << ",6,180,32," << (scale * 0.75f) << ",20,5,21,10,22,11,24,4;";
-                    }
+                    objStream << "1," << innerID << ",2," << x << ",3," << y
+                              << ",6," << innerRot << ",32," << innerScale
+                              << ",20,4,21,12,24,4;";
                 }
             }
         }
-        
-        // Layer 6 (20,6): Toàn bộ cụm Trigger & Hiệu ứng đồng bộ nhịp nhạc nằm trên lớp riêng biệt
+
+        // Layer 6 (20,6): Chuỗi Trigger đồng bộ nhịp nhạc riêng biệt
         if (m_musicTriggers) {
             generateMusicSyncTriggers(objStream, minX, maxX, topY, pal);
         }
@@ -779,7 +759,7 @@ protected:
 
         this->onClose(nullptr);
         Notification::create(
-            fmt::format("Hoan tat 6 Lop {} ({} khoi)!", pal.name, validBlocks.size()),
+            fmt::format("Hoan tat {} ({} khoi chuan 1:1)!", pal.name, validBlocks.size()),
             NotificationIcon::Success
         )->show();
     }
