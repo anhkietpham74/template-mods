@@ -676,105 +676,97 @@ protected:
                 bool hasRight = occupiedCoords.count({gx + 30, gy}) > 0;
                 bool isCore = (hasTop && hasBot && hasLeft && hasRight);
                 int hash = getSpatialHash(gx, gy);
-
-                // Layer 1 (20,1): Hào quang môi trường khổ lớn
+                                // Layer 1 (20,1): Hào quang môi trường khổ lớn tạo chiều sâu
                 if (!isCore && i % 3 == 0) {
                     objStream << "1,503,2," << x << ",3," << y << ",6," << rot
-                              << ",32," << (scale * 1.9f) << ",20,1,21,13,24,-3;";
+                              << ",32," << (scale * 1.85f) << ",20,1,21,13,24,-3;";
                 }
 
-                // Layer 2 (20,2): Nền khối chính + Đại kết cấu cụm lớn khi ruột rộng
+                // Layer 2 (20,2): Nền khối liền mạch + Đại kết cấu cụm lớn khi ruột rộng
                 int coreBlockID = (m_selectedStyle == 2 || m_selectedStyle == 7 || m_selectedStyle == 8) ? 467 : 211;
                 objStream << "1," << coreBlockID << ",2," << x << ",3," << y << ",6," << rot
                           << ",32," << scale << ",20,2,21,10,24,1;";
 
-                if (m_macroCore && isCore && hash >= 72) {
-                    // Đại kết cấu xuyên ô cho ruột rộng (>= 2x2): dùng bộ khối riêng theo từng phong cách
+                if (m_macroCore && isCore && hash >= 65) {
                     int macroID = (m_selectedStyle == 2) ? 1831 : ((m_selectedStyle == 8 || m_selectedStyle == 10) ? 1011 : 731);
                     objStream << "1," << macroID << ",2," << x << ",3," << y << ",6," << (rot + 45.f)
-                              << ",32," << (scale * 1.45f) << ",20,2,21,12,24,2;";
+                              << ",32," << (scale * 1.40f) << ",20,2,21,12,24,2;";
                 }
 
-                // Layer 3 (20,3) & Layer 4 (20,4): Viền cạnh hở liền nét + Dải chuyển sắc dính viền ngoài
+                // Layer 3 (20,3): Đường viền sáng mảnh (ID 1753) nằm KHÍT 100% 4 mép ngoài cùng (không bao giờ cắt ngang ruột)
                 if (!isSlopeID(id) && !isCore) {
-                    int edgeID = (m_selectedStyle == 9 || m_selectedStyle == 1 || m_selectedStyle == 6) ? 506 : 507;
-                    if (!hasTop) {
-                        objStream << "1," << edgeID << ",2," << x << ",3," << y << ",6,0,32," << scale << ",20,3,21,13,22,11,24,3;";
-                    }
-                    if (!hasBot) {
-                        objStream << "1," << edgeID << ",2," << x << ",3," << y << ",6,180,32," << scale << ",20,3,21,13,22,11,24,3;";
-                    }
                     if (!hasLeft) {
-                        objStream << "1," << edgeID << ",2," << x << ",3," << y << ",6,-90,32," << scale << ",20,4,21,13,22,11,24,3;";
+                        objStream << "1,1753,2," << x << ",3," << y << ",6,0,32," << scale << ",20,3,21,11,24,5;";
                     }
                     if (!hasRight) {
-                        objStream << "1," << edgeID << ",2," << x << ",3," << y << ",6,90,32," << scale << ",20,4,21,13,22,11,24,3;";
+                        objStream << "1,1753,2," << x << ",3," << y << ",6,180,32," << scale << ",20,3,21,11,24,5;";
+                    }
+                    if (!hasTop) {
+                        objStream << "1,1753,2," << x << ",3," << y << ",6,90,32," << scale << ",20,3,21,11,24,5;";
+                    }
+                    if (!hasBot) {
+                        objStream << "1,1753,2," << x << ",3," << y << ",6,-90,32," << scale << ",20,3,21,11,24,5;";
                     }
                 } else if (isSlopeID(id)) {
                     int slopeDecoID = (m_selectedStyle == 9) ? (isWideSlope2x1(id) ? 331 : 330) : 503;
                     objStream << "1," << slopeDecoID << ",2," << x << ",3," << y << ",4," << flipX << ",5," << flipY
                               << ",6," << rot << ",32," << scale << ",20,3,21,13,22,11,24,3;";
                 }
-                // Layer 5 (20,5): 10 hệ thống chi tiết riêng biệt + Bộ 3 Gai Giả viền trắng không hitbox
+
+                // Layer 4 (20,4) & Layer 5 (20,5): Đa dạng khối chi tiết ruột + Cụm 3 Gai Giả viền trắng trên đỉnh
                 if (m_selectedStyle != 9) {
-                    if (isCore && hash >= 58) {
-                        // Phân bổ ID chi tiết ruột khác nhau hoàn toàn cho từng phong cách
+                    // Chi tiết đa tầng bên trong ruột khối (tăng mật độ cho cả 10 mẫu)
+                    if (hash >= 45) {
                         int innerID = 1754;
                         float innerRot = rot;
                         float innerScale = scale * 0.45f;
 
                         if (m_selectedStyle == 1 || m_selectedStyle == 6) {
-                            innerID = 508; innerRot = (hash % 4) * 90.f; innerScale = scale * 0.65f;
+                            innerID = (hash % 2 == 0) ? 508 : 467; innerRot = (hash % 4) * 90.f; innerScale = scale * 0.55f;
                         } else if (m_selectedStyle == 2) {
-                            innerID = 731; innerRot = 0.f; innerScale = scale * 0.70f;
+                            innerID = (hash % 2 == 0) ? 731 : 1831; innerRot = 0.f; innerScale = scale * 0.65f;
                         } else if (m_selectedStyle == 3) {
-                            innerID = 211; innerRot = 45.f; innerScale = scale * 0.35f;
+                            innerID = 211; innerRot = 45.f; innerScale = scale * 0.36f;
                         } else if (m_selectedStyle == 4 || m_selectedStyle == 5) {
-                            innerID = 1011; innerRot = 0.f; innerScale = scale * 0.55f;
+                            innerID = (hash % 2 == 0) ? 1011 : 467; innerRot = 0.f; innerScale = scale * 0.52f;
                         } else if (m_selectedStyle == 7) {
                             innerID = 468; innerRot = 45.f; innerScale = scale * 0.50f;
                         } else if (m_selectedStyle == 8 || m_selectedStyle == 10) {
-                            innerID = 1754; innerRot = (hash % 8) * 45.f; innerScale = scale * 0.60f;
+                            innerID = (hash % 2 == 0) ? 1754 : 1011; innerRot = (hash % 8) * 45.f; innerScale = scale * 0.55f;
                         }
 
                         objStream << "1," << innerID << ",2," << x << ",3," << y
                                   << ",6," << innerRot << ",32," << innerScale
-                                  << ",20,5,21,12,24,4;";
+                                  << ",20,4,21,12,24,3;";
                     }
 
-                    // Mặt trên hở & không có gai gameplay: Mọc bộ 3 Gai Giả viền trắng (Lớn - Vừa - Nhỏ) & hạt sáng
+                    // Mặt trên hở & không có gai gameplay: Mọc bộ 3 Gai Giả viền trắng (ID 1889, 1890, 1891) giống hệt Xem Trước
                     if (!hasTop && allGameplayCoords.count({gx, gy + 30}) == 0) {
-                        if ((m_selectedStyle == 1 || m_selectedStyle == 6 || m_selectedStyle == 7) && hash % 3 == 0) {
-                            // Bộ 3 gai giả viền trắng không hitbox (ID 1889 lớn, 1890 vừa, 1891 nhỏ)
-                            objStream << "1,1889,2," << (x - 8.f * scale) << ",3," << (y + 21.f * scale)
+                        if (hash % 3 == 0) {
+                            objStream << "1,1889,2," << (x - 7.5f * scale) << ",3," << (y + 21.f * scale)
                                       << ",6,0,32," << (scale * 0.85f) << ",20,5,21,10,22,11,24,4;"
-                                      << "1,1890,2," << (x + 3.f * scale) << ",3," << (y + 19.f * scale)
+                                      << "1,1890,2," << (x + 2.5f * scale) << ",3," << (y + 19.f * scale)
                                       << ",6,0,32," << (scale * 0.75f) << ",20,5,21,10,22,11,24,4;"
-                                      << "1,1891,2," << (x + 11.f * scale) << ",3," << (y + 17.f * scale)
+                                      << "1,1891,2," << (x + 10.5f * scale) << ",3," << (y + 17.f * scale)
                                       << ",6,0,32," << (scale * 0.65f) << ",20,5,21,10,22,11,24,4;";
-                        } else if (hash % 2 == 0) {
-                            int surfID = (m_selectedStyle == 2) ? 731 : 1011;
-                            objStream << "1," << surfID << ",2," << x << ",3," << (y + 20.f * scale)
-                                      << ",6,0,32," << (scale * 0.35f) << ",20,5,21,12,24,4;";
                         }
 
                         // Hạt sáng khoảng không phía trên
                         if (hash % 4 == 1) {
                             objStream << "1,1754,2," << x << ",3," << (y + 52.f * scale)
-                                      << ",6,45,32," << (scale * 0.45f) << ",20,5,21,14,24,5;";
+                                      << ",6,45,32," << (scale * 0.40f) << ",20,5,21,14,24,5;";
                         }
                     }
 
-                    // Mặt dưới trần hở: Rủ gai giả ngược hoặc tinh thể ánh sáng xuống dưới
+                    // Mặt dưới trần hở: Rủ gai giả ngược xuống dưới
                     if (!hasBot && allGameplayCoords.count({gx, gy - 30}) == 0 && hash % 3 == 1) {
-                        int botID = (m_selectedStyle == 1 || m_selectedStyle == 7) ? 1890 : 1011;
-                        objStream << "1," << botID << ",2," << x << ",3," << (y - 22.f * scale)
-                                  << ",6,180,32," << (scale * 0.70f) << ",20,5,21,10,22,11,24,4;";
+                        objStream << "1,1890,2," << x << ",3," << (y - 21.f * scale)
+                                  << ",6,180,32," << (scale * 0.75f) << ",20,5,21,10,22,11,24,4;";
                     }
                 }
             }
         }
-
+        
         // Layer 6 (20,6): Toàn bộ cụm Trigger & Hiệu ứng đồng bộ nhịp nhạc nằm trên lớp riêng biệt
         if (m_musicTriggers) {
             generateMusicSyncTriggers(objStream, minX, maxX, topY, pal);
