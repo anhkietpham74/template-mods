@@ -67,18 +67,16 @@ protected:
             20.f, 0.45f
         );
     }
-
-    // Kiểm tra xem màn chơi hiện tại có nhạc hay không
     bool levelHasMusic(LevelEditorLayer* editorLayer, int& outSongID) {
         outSongID = 0;
-        if (!editorLayer || !editorLayer->m_levelSettings) return false;
-        auto settings = editorLayer->m_levelSettings;
-        if (settings->m_customSongID > 0) {
-            outSongID = settings->m_customSongID;
+        if (!editorLayer || !editorLayer->m_level) return false;
+        auto lvl = editorLayer->m_level;
+        if (lvl->m_songID > 0) {
+            outSongID = lvl->m_songID;
             return true;
         }
-        if (editorLayer->m_level && editorLayer->m_level->m_audioTrack >= 0) {
-            outSongID = editorLayer->m_level->m_audioTrack + 1;
+        if (lvl->m_audioTrack >= 0) {
+            outSongID = lvl->m_audioTrack + 1;
             return true;
         }
         return false;
