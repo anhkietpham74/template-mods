@@ -513,22 +513,35 @@ protected:
         }
         return static_cast<int>(toRemove.size());
     }
-
-    // Quét 1 mẩu nhỏ từ map khác -> Tự động phân tách: Đất (Floor), Trần (Ceiling), Tường (Wall), Lõi & Chi Tiết Nhỏ Trong Ruột
+    // Quét 1 mẩu nhỏ hoặc cả cụm lớn từ Extreme Demon -> Bắt trọn từng kênh màu riêng của MỌI khối + Đất/Trần/Tường/Ruột
     void onLearnSemanticStyle(CCObject*) {
         if (!m_editorUI) return;
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Hay boi den 1 mau nho (ca khoi va deco) o map khac truoc!", "OK")->show();
+            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Hay boi den cum khoi & deco o map khac truoc!", "OK")->show();
             return;
         }
 
         std::set<std::pair<int, int>> sampleSolidGrid;
         std::vector<GameObject*> decoObjects;
+        std::set<int> usedChannels;
+
+        auto collectObjectColors = [&](GameObject* obj) {
+            if (!obj) return;
+            if (obj->m_baseColor && obj->m_baseColor->m_colorID > 0) {
+                usedChannels.insert(obj->m_baseColor->m_colorID);
+            }
+            if (obj->m_detailColor && obj->m_detailColor->m_colorID > 0) {
+                usedChannels.insert(obj->m_detailColor->m_colorID);
+            }
+        };
 
         for (unsigned int i = 0; i < selected->count(); ++i) {
             auto obj = typeinfo_cast<GameObject*>(selected->objectAtIndex(i));
             if (!obj || typeinfo_cast<EffectGameObject*>(obj) != nullptr) continue;
+
+            // Quét kênh màu của TẤT CẢ mọi khối (kể cả khối gameplay lẫn khối trang trí)
+            collectObjectColors(obj);
 
             int id = obj->m_objectID;
             int gx = static_cast<int>(std::round(obj->getPositionX() / 30.f)) * 30;
@@ -541,14 +554,13 @@ protected:
             }
         }
 
-        if (decoObjects.empty()) {
-            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Khong tim thay vat lieu trang tri nao trong mau da chon!", "OK")->show();
+        if (decoObjects.empty() && sampleSolidGrid.empty()) {
+            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Khong tim thay khoi nao trong vung chon!", "OK")->show();
             return;
         }
 
         SemanticStyleDNA dna;
         dna.hasData = true;
-        std::set<int> usedChannels;
         std::map<int, int> coreBlockFreq;
         std::map<int, DecoPiece> sampleByID;
 
@@ -560,8 +572,6 @@ protected:
             float rot = obj->getRotation();
             int bCol = obj->m_baseColor ? obj->m_baseColor->m_colorID : 1;
             int dCol = obj->m_detailColor ? obj->m_detailColor->m_colorID : 1;
-            if (bCol > 0) usedChannels.insert(bCol);
-            if (dCol > 0) usedChannels.insert(dCol);
 
             dna.idCounts[id]++;
             DecoPiece piece = {id, rot, sc, bCol, dCol, obj->isFlipX() ? 1 : 0, obj->isFlipY() ? 1 : 0, obj->m_zOrder};
@@ -575,12 +585,9 @@ protected:
             bool hasLeft = sampleSolidGrid.count({gx - 30, gy}) > 0;
             bool hasRight = sampleSolidGrid.count({gx + 30, gy}) > 0;
 
-            // Phân loại chính xác theo ngữ cảnh địa hình của map gốc:
             if (sampleSolidGrid.count({gx, gy - 30}) > 0 && sampleSolidGrid.count({gx, gy}) == 0) {
-                // Nằm ngay phía trên mặt khối -> Mảnh trang trí Mặt Đất (Floor)
                 dna.floorPieces.push_back(piece);
             } else if (sampleSolidGrid.count({gx, gy + 30}) > 0 && sampleSolidGrid.count({gx, gy}) == 0) {
-                // Nằm ngay phía dưới mặt khối -> Mảnh trang trí Mặt Trần (Ceiling)
                 dna.ceilingPieces.push_back(piece);
             } else if (!hasTop && (hasBot || sampleSolidGrid.count({gx, gy}) > 0) && sc < 0.95f) {
                 dna.floorPieces.push_back(piece);
@@ -593,7 +600,6 @@ protected:
             } else if (sc >= 0.90f && std::fmod(std::abs(rot), 90.0f) < 1.0f && (id == 211 || id == 467 || id == 731)) {
                 coreBlockFreq[id]++;
             } else {
-                // Tất cả các mảnh nhỏ nhỏ còn lại nằm lọt bên trong khối -> Chi tiết nhỏ trong Ruột (Micro Core)
                 dna.microCoreItems.push_back(piece);
             }
         }
@@ -612,11 +618,12 @@ protected:
             dna.coreBlock.rot = 0.0f;
         }
 
+        // Lưu trọn bộ tất cả kênh màu riêng biệt (Base + Detail + Blending) của mọi khối từ map gốc
         if (auto editorLayer = LevelEditorLayer::get()) {
             if (editorLayer->m_levelSettings && editorLayer->m_levelSettings->m_effectManager) {
                 auto effMgr = editorLayer->m_levelSettings->m_effectManager;
                 for (int ch : usedChannels) {
-                    if (ch >= 1000) continue;
+                    if (ch <= 0 || ch >= 1000) continue;
                     if (auto act = effMgr->getColorAction(ch)) {
                         dna.colors.push_back({ch, act->m_fromColor, act->m_blending});
                     }
@@ -627,10 +634,11 @@ protected:
         g_slots[m_selectedSlot] = dna;
         refreshUI();
         Notification::create(
-            fmt::format("Da hoc Gen {}: Dat({}) Tran({}) Ruot nho({})!", m_selectedSlot + 1, dna.floorPieces.size(), dna.ceilingPieces.size(), dna.microCoreItems.size()),
+            fmt::format("Da hoc Gen {}: {} kenh mau | Dat({}) Tran({}) Ruot({})!", m_selectedSlot + 1, dna.colors.size(), dna.floorPieces.size(), dna.ceilingPieces.size(), dna.microCoreItems.size()),
             NotificationIcon::Success
         )->show();
 }
+
     std::map<int, int> allocateSafeNewColors(LevelEditorLayer* editorLayer, const SemanticStyleDNA& dna) {
         std::map<int, int> channelMap;
         if (!editorLayer || !editorLayer->m_levelSettings || !editorLayer->m_levelSettings->m_effectManager) return channelMap;
