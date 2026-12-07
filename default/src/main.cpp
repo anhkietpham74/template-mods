@@ -15,6 +15,8 @@ struct DecoPiece {
     int id;
     float rot;
     float scale;
+    int flipX;
+    int flipY;
     int baseCol;
     int detailCol;
     int zOrder;
@@ -26,17 +28,20 @@ struct CapturedColor {
     bool blending;
 };
 
-struct StyleDNA {
+// Bộ Gen Phân Biệt Ngữ Nghĩa: Đất (Floor) - Trần (Ceiling) - Tường (Wall) - Lõi (Core) - Chi Tiết Nhỏ Trong Ruột (Micro)
+struct SemanticStyleDNA {
     bool hasData = false;
-    DecoPiece coreBlock = {211, 0.f, 1.0f, 1, 1, 1};
-    std::vector<DecoPiece> innerPatterns;
-    std::vector<DecoPiece> edgeDetails;
-    std::vector<DecoPiece> outerSpikes;
+    DecoPiece coreBlock = {211, 0.f, 1.0f, 0, 0, 1, 1, 1};
+    std::vector<DecoPiece> floorPieces;    // Mảnh trang trí mặt Đất (trên cùng)
+    std::vector<DecoPiece> ceilingPieces;  // Mảnh trang trí mặt Trần (dưới cùng)
+    std::vector<DecoPiece> leftWallPieces; // Mảnh trang trí tường Trái
+    std::vector<DecoPiece> rightWallPieces;// Mảnh trang trí tường Phải
+    std::vector<DecoPiece> microCoreItems; // Toàn bộ chi tiết nhỏ nhỏ bên trong ruột
     std::vector<CapturedColor> colors;
     std::map<int, int> idCounts;
 };
 
-static StyleDNA g_slots[10];
+static SemanticStyleDNA g_slots[10];
 
 class AutoDecoPopup : public geode::Popup {
 protected:
@@ -87,7 +92,7 @@ protected:
         if (!Popup::init(475.f, 325.f)) return false;
 
         m_editorUI = editorUI;
-        this->setTitle("AUTO DECO v13.0 - 5 PATTERNS & SAFE COLORS");
+        this->setTitle("AUTO DECO v14.0 - DAT / TRAN / RUOT SMART");
 
         auto winSize = m_mainLayer->getContentSize();
         auto menu = CCMenu::create();
@@ -124,18 +129,18 @@ protected:
             m_slotButtons.push_back(btn);
         }
 
-        auto saveSpr = ButtonSprite::create("HOC PHONG CACH", 132.f, true, "goldFont.fnt", "GJ_button_02.png", 21.f, 0.44f);
+        auto saveSpr = ButtonSprite::create("HOC DAT-TRAN-RUOT", 136.f, true, "goldFont.fnt", "GJ_button_02.png", 21.f, 0.42f);
         auto saveBtn = CCMenuItemSpriteExtra::create(
-            saveSpr, this, menu_selector(AutoDecoPopup::onLearnStyleFromSelection)
+            saveSpr, this, menu_selector(AutoDecoPopup::onLearnSemanticStyle)
         );
         saveBtn->setPosition({95.f, 82.f});
         menu->addChild(saveBtn);
 
-        auto clearSpr = ButtonSprite::create("XOA O", 65.f, true, "goldFont.fnt", "GJ_button_06.png", 21.f, 0.45f);
+        auto clearSpr = ButtonSprite::create("XOA O", 62.f, true, "goldFont.fnt", "GJ_button_06.png", 21.f, 0.45f);
         auto clearBtn = CCMenuItemSpriteExtra::create(
             clearSpr, this, menu_selector(AutoDecoPopup::onClearSlot)
         );
-        clearBtn->setPosition({195.f, 82.f});
+        clearBtn->setPosition({196.f, 82.f});
         menu->addChild(clearBtn);
 
         auto previewBox = CCScale9Sprite::create("square02b_001.png");
@@ -145,8 +150,8 @@ protected:
         previewBox->setPosition({352.f, 226.f});
         m_mainLayer->addChild(previewBox);
 
-        auto lblPreview = CCLabelBMFont::create("XEM TRUOC 5 HOA VAN (1.0x FULL SIZE)", "bigFont.fnt");
-        lblPreview->setScale(0.23f);
+        auto lblPreview = CCLabelBMFont::create("XEM TRUOC DAT / TRAN / RUOT", "bigFont.fnt");
+        lblPreview->setScale(0.24f);
         lblPreview->setColor({120, 255, 160});
         lblPreview->setPosition({352.f, 269.f});
         m_mainLayer->addChild(lblPreview);
@@ -163,7 +168,7 @@ protected:
         m_mainLayer->addChild(tableBox);
 
         m_idTableLabel = CCLabelBMFont::create("Bang VAT LIEU: Chua hoc mau nao", "chatFont.fnt");
-        m_idTableLabel->setScale(0.50f);
+        m_idTableLabel->setScale(0.48f);
         m_idTableLabel->setColor({255, 235, 150});
         m_idTableLabel->setPosition({352.f, 148.f});
         m_mainLayer->addChild(m_idTableLabel, 6);
@@ -215,6 +220,12 @@ protected:
         refreshUI();
         return true;
     }
+    int getSpatialHash(int gx, int gy) {
+        int h = gx * 374761393 + gy * 668265263;
+        h = (h ^ (h >> 13)) * 1274126177;
+        return std::abs(h ^ (h >> 16)) % 100;
+    }
+
     int getMatchingFakeSpikeID(int realID) {
         if (realID == 8 || realID == 135 || realID == 177) return 1889;
         if (realID == 39 || realID == 178) return 1890;
@@ -226,25 +237,16 @@ protected:
         return getMatchingFakeSpikeID(id) != 0;
     }
 
-    bool isFakeSpikeID(int id) {
-        return (id == 1889 || id == 1890 || id == 1891 || id == 421 || id == 422);
-    }
-
     bool isSlopeID(int id) {
         return (id >= 289 && id <= 336) || (id >= 665 && id <= 674) || (id >= 1338 && id <= 1345);
     }
 
-    bool isCrossGlitchID(int id) {
-        return (id == 1753 || id == 506 || id == 508);
+    bool isSolidGameplayBlock(int id) {
+        return (id >= 1 && id <= 7) || id == 83;
     }
 
-    bool isPureDecoObject(GameObject* obj) {
-        if (!obj) return false;
-        if (typeinfo_cast<EffectGameObject*>(obj) != nullptr) return false;
-        int id = obj->m_objectID;
-        if (isRealSpikeID(id) || isCrossGlitchID(id)) return false;
-        if ((id >= 1 && id <= 7) || id == 83) return false;
-        return true;
+    bool isCrossGlitchID(int id) {
+        return (id == 1753 || id == 506 || id == 508);
     }
 
     bool isTargetSurfaceValid(GameObject* obj) {
@@ -296,7 +298,7 @@ protected:
         node->drawPolygon(world, 3, fill, borderW, border);
     }
 
-    ccColor4F lookupSlotColor(const StyleDNA& dna, int channelID, float alpha, ccColor4F fallback) {
+    ccColor4F lookupSlotColor(const SemanticStyleDNA& dna, int channelID, float alpha, ccColor4F fallback) {
         for (const auto& c : dna.colors) {
             if (c.oldChannel == channelID) {
                 return {c.rgb.r / 255.f, c.rgb.g / 255.f, c.rgb.b / 255.f, alpha};
@@ -305,8 +307,6 @@ protected:
         return fallback;
     }
 
-    // 5 Kiểu hoa văn nguyên cỡ 1.0x đúng chuẩn lưới ô vuông:
-    // 0: Thẳng / Song song | 1: Sóng lớn | 2: Ngang lên xuống | 3: Zig-Zag | 4: Sóng nhỏ
     bool isPatternCellActive(int colIdx, int rowIdx) {
         int c = ((colIdx % 6) + 6) % 6;
         int r = ((rowIdx % 4) + 4) % 4;
@@ -334,21 +334,21 @@ protected:
         if (!m_previewCanvas) return;
         m_previewCanvas->clear();
 
-        const StyleDNA& dna = g_slots[m_selectedSlot];
+        const SemanticStyleDNA& dna = g_slots[m_selectedSlot];
         if (!dna.hasData) {
             if (m_idTableLabel) {
                 m_idTableLabel->setString(
-                    fmt::format("Gen {} dang trong!\nSang map khac boi den deco roi bam HOC PHONG CACH.", m_selectedSlot + 1).c_str()
+                    fmt::format("Gen {} dang trong!\nSang map khac boi den ca khoi + deco roi bam HOC DAT-TRAN-RUOT.", m_selectedSlot + 1).c_str()
                 );
             }
             return;
         }
 
-        int patternID = !dna.innerPatterns.empty() ? dna.innerPatterns[0].id : 211;
         std::stringstream tableStream;
-        tableStream << "Loi: ID " << dna.coreBlock.id
-                    << " | Hoa van 1.0x: ID " << patternID
-                    << " | Gai ngoai: " << dna.outerSpikes.size() << "\nVat lieu goc: ";
+        tableStream << "Dat: " << dna.floorPieces.size()
+                    << " | Tran: " << dna.ceilingPieces.size()
+                    << " | Ruot nho: " << dna.microCoreItems.size()
+                    << " | Loi: ID " << dna.coreBlock.id << "\nID vat lieu: ";
         int shown = 0;
         for (const auto& kv : dna.idCounts) {
             if (shown > 0) tableStream << ", ";
@@ -399,15 +399,10 @@ protected:
         float centerX = (minX + maxX) * 0.5f;
         float centerY = (minY + maxY) * 0.5f;
 
-        ccColor4F cBase = lookupSlotColor(dna, dna.coreBlock.baseCol, 0.92f, {0.15f, 0.15f, 0.2f, 0.92f});
-        ccColor4F cEdge = {1.0f, 1.0f, 1.0f, 0.95f};
-        if (!dna.edgeDetails.empty()) {
-            cEdge = lookupSlotColor(dna, dna.edgeDetails[0].baseCol, 0.95f, cEdge);
-        }
-        ccColor4F cInner = {0.95f, 0.35f, 0.35f, 0.95f};
-        if (!dna.innerPatterns.empty()) {
-            cInner = lookupSlotColor(dna, dna.innerPatterns[0].baseCol, 0.95f, cInner);
-        }
+        ccColor4F cBase  = lookupSlotColor(dna, dna.coreBlock.baseCol, 0.92f, {0.15f, 0.15f, 0.2f, 0.92f});
+        ccColor4F cFloor = !dna.floorPieces.empty() ? lookupSlotColor(dna, dna.floorPieces[0].baseCol, 0.95f, {0.3f, 0.9f, 0.5f, 0.95f}) : cBase;
+        ccColor4F cCeil  = !dna.ceilingPieces.empty() ? lookupSlotColor(dna, dna.ceilingPieces[0].baseCol, 0.95f, {0.9f, 0.4f, 0.4f, 0.95f}) : cBase;
+        ccColor4F cMicro = !dna.microCoreItems.empty() ? lookupSlotColor(dna, dna.microCoreItems[0].baseCol, 0.95f, {1.0f, 0.85f, 0.3f, 0.95f}) : cFloor;
 
         for (auto obj : validBlocks) {
             float x = obj->getPositionX();
@@ -422,7 +417,7 @@ protected:
             float half = 15.0f * obj->getScale() * fitScale;
 
             if (isSlopeID(obj->m_objectID)) {
-                drawSlopeQuad(m_previewCanvas, px, py, half, half, obj->getRotation(), obj->isFlipX(), obj->isFlipY(), cBase, 1.0f, cEdge);
+                drawSlopeQuad(m_previewCanvas, px, py, half, half, obj->getRotation(), obj->isFlipX(), obj->isFlipY(), cBase, 1.0f, {1,1,1,0.9f});
                 continue;
             }
 
@@ -434,13 +429,19 @@ protected:
 
             drawRotatedQuad(m_previewCanvas, px, py, half, half, 0.f, cBase, 0.f, {0,0,0,0});
 
-            if (!hasTop) m_previewCanvas->drawSegment({px - half, py + half}, {px + half, py + half}, 1.0f, cEdge);
-            if (!hasBot) m_previewCanvas->drawSegment({px - half, py - half}, {px + half, py - half}, 1.0f, cEdge);
-            if (!hasLeft) m_previewCanvas->drawSegment({px - half, py - half}, {px - half, py + half}, 1.0f, cEdge);
-            if (!hasRight) m_previewCanvas->drawSegment({px + half, py - half}, {px + half, py + half}, 1.0f, cEdge);
-
-            if (isCore && isPatternCellActive(colIdx, rowIdx)) {
-                drawRotatedQuad(m_previewCanvas, px, py, half * 0.88f, half * 0.88f, 0.f, cInner, 0.f, {0,0,0,0});
+            // Hiển thị rõ mặt Đất (Floor), mặt Trần (Ceiling) & Chi tiết nhỏ trong Ruột (Micro)
+            if (!hasTop) {
+                drawRotatedQuad(m_previewCanvas, px, py + half * 0.72f, half, half * 0.28f, 0.f, cFloor, 0.f, {0,0,0,0});
+            }
+            if (!hasBot) {
+                drawRotatedQuad(m_previewCanvas, px, py - half * 0.72f, half, half * 0.28f, 0.f, cCeil, 0.f, {0,0,0,0});
+            }
+            if (isCore) {
+                if (isPatternCellActive(colIdx, rowIdx)) {
+                    drawRotatedQuad(m_previewCanvas, px, py, half * 0.85f, half * 0.85f, 0.f, cMicro, 0.f, {0,0,0,0});
+                } else if (!dna.microCoreItems.empty()) {
+                    drawRotatedQuad(m_previewCanvas, px, py, half * 0.35f, half * 0.35f, 45.f, cMicro, 0.f, {0,0,0,0});
+                }
             }
         }
 }
@@ -473,10 +474,10 @@ protected:
         if (m_musicStatusLabel) {
             if (hasSong) {
                 m_musicStatusLabel->setString(
-                    fmt::format("Nhac: CO (ID {}) -> Tao Kenh Mau Moi + Trigger BPM!", songID).c_str()
+                    fmt::format("Nhac: CO (ID {}) -> Kenh Mau Moi 50+ & Trigger BPM!", songID).c_str()
                 );
             } else {
-                m_musicStatusLabel->setString("Nhac: KHONG CO -> Tao Kenh Mau Moi + Cuc Doi Mau!");
+                m_musicStatusLabel->setString("Nhac: KHONG CO -> Kenh Mau Moi 50+ & Cuc Doi Mau!");
             }
         }
 
@@ -491,7 +492,7 @@ protected:
     void onToggleColors(CCObject*) { m_createNewColors = !m_createNewColors; refreshUI(); }
 
     void onClearSlot(CCObject*) {
-        g_slots[m_selectedSlot] = StyleDNA();
+        g_slots[m_selectedSlot] = SemanticStyleDNA();
         refreshUI();
         Notification::create(fmt::format("Da xoa Gen {}!", m_selectedSlot + 1), NotificationIcon::Info)->show();
     }
@@ -513,35 +514,48 @@ protected:
         return static_cast<int>(toRemove.size());
     }
 
-    void onLearnStyleFromSelection(CCObject*) {
+    // Quét 1 mẩu nhỏ từ map khác -> Tự động phân tách: Đất (Floor), Trần (Ceiling), Tường (Wall), Lõi & Chi Tiết Nhỏ Trong Ruột
+    void onLearnSemanticStyle(CCObject*) {
         if (!m_editorUI) return;
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("Hoc Phong Cach", "Hay boi den 1 cum deco o map khac truoc!", "OK")->show();
+            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Hay boi den 1 mau nho (ca khoi va deco) o map khac truoc!", "OK")->show();
             return;
         }
 
-        std::vector<GameObject*> decoList;
+        std::set<std::pair<int, int>> sampleSolidGrid;
+        std::vector<GameObject*> decoObjects;
+
         for (unsigned int i = 0; i < selected->count(); ++i) {
             auto obj = typeinfo_cast<GameObject*>(selected->objectAtIndex(i));
-            if (isPureDecoObject(obj)) {
-                decoList.push_back(obj);
+            if (!obj || typeinfo_cast<EffectGameObject*>(obj) != nullptr) continue;
+
+            int id = obj->m_objectID;
+            int gx = static_cast<int>(std::round(obj->getPositionX() / 30.f)) * 30;
+            int gy = static_cast<int>(std::round(obj->getPositionY() / 30.f)) * 30;
+
+            if (isSolidGameplayBlock(id) || isSlopeID(id)) {
+                sampleSolidGrid.insert({gx, gy});
+            } else if (!isRealSpikeID(id) && !isCrossGlitchID(id)) {
+                decoObjects.push_back(obj);
             }
         }
 
-        if (decoList.empty()) {
-            FLAlertLayer::create("Hoc Phong Cach", "Khong tim thay vat lieu deco nao trong vung chon!", "OK")->show();
+        if (decoObjects.empty()) {
+            FLAlertLayer::create("Hoc Dat-Tran-Ruot", "Khong tim thay vat lieu trang tri nao trong mau da chon!", "OK")->show();
             return;
         }
 
-        StyleDNA dna;
+        SemanticStyleDNA dna;
         dna.hasData = true;
         std::set<int> usedChannels;
-        std::map<int, int> baseBlockFreq;
-        std::map<int, DecoPiece> samplePieceByID;
+        std::map<int, int> coreBlockFreq;
+        std::map<int, DecoPiece> sampleByID;
 
-        for (auto obj : decoList) {
+        for (auto obj : decoObjects) {
             int id = obj->m_objectID;
+            float x = obj->getPositionX();
+            float y = obj->getPositionY();
             float sc = obj->getScale();
             float rot = obj->getRotation();
             int bCol = obj->m_baseColor ? obj->m_baseColor->m_colorID : 1;
@@ -550,28 +564,50 @@ protected:
             if (dCol > 0) usedChannels.insert(dCol);
 
             dna.idCounts[id]++;
-            DecoPiece piece = {id, rot, sc, bCol, dCol, obj->m_zOrder};
-            samplePieceByID[id] = piece;
+            DecoPiece piece = {id, rot, sc, bCol, dCol, obj->isFlipX() ? 1 : 0, obj->isFlipY() ? 1 : 0, obj->m_zOrder};
+            sampleByID[id] = piece;
 
-            if (isFakeSpikeID(id)) {
-                dna.outerSpikes.push_back(piece);
-            } else if (sc >= 0.85f && std::fmod(std::abs(rot), 90.0f) < 1.0f && (id == 211 || id == 467 || id == 731)) {
-                baseBlockFreq[id]++;
+            int gx = static_cast<int>(std::round(x / 30.f)) * 30;
+            int gy = static_cast<int>(std::round(y / 30.f)) * 30;
+
+            bool hasTop = sampleSolidGrid.count({gx, gy + 30}) > 0;
+            bool hasBot = sampleSolidGrid.count({gx, gy - 30}) > 0;
+            bool hasLeft = sampleSolidGrid.count({gx - 30, gy}) > 0;
+            bool hasRight = sampleSolidGrid.count({gx + 30, gy}) > 0;
+
+            // Phân loại chính xác theo ngữ cảnh địa hình của map gốc:
+            if (sampleSolidGrid.count({gx, gy - 30}) > 0 && sampleSolidGrid.count({gx, gy}) == 0) {
+                // Nằm ngay phía trên mặt khối -> Mảnh trang trí Mặt Đất (Floor)
+                dna.floorPieces.push_back(piece);
+            } else if (sampleSolidGrid.count({gx, gy + 30}) > 0 && sampleSolidGrid.count({gx, gy}) == 0) {
+                // Nằm ngay phía dưới mặt khối -> Mảnh trang trí Mặt Trần (Ceiling)
+                dna.ceilingPieces.push_back(piece);
+            } else if (!hasTop && (hasBot || sampleSolidGrid.count({gx, gy}) > 0) && sc < 0.95f) {
+                dna.floorPieces.push_back(piece);
+            } else if (!hasBot && (hasTop || sampleSolidGrid.count({gx, gy}) > 0) && sc < 0.95f) {
+                dna.ceilingPieces.push_back(piece);
+            } else if (!hasLeft && hasRight && sc < 0.95f) {
+                dna.leftWallPieces.push_back(piece);
+            } else if (!hasRight && hasLeft && sc < 0.95f) {
+                dna.rightWallPieces.push_back(piece);
+            } else if (sc >= 0.90f && std::fmod(std::abs(rot), 90.0f) < 1.0f && (id == 211 || id == 467 || id == 731)) {
+                coreBlockFreq[id]++;
             } else {
-                dna.innerPatterns.push_back(piece);
+                // Tất cả các mảnh nhỏ nhỏ còn lại nằm lọt bên trong khối -> Chi tiết nhỏ trong Ruột (Micro Core)
+                dna.microCoreItems.push_back(piece);
             }
         }
 
         int bestCoreID = 211;
         int maxFreq = 0;
-        for (const auto& kv : baseBlockFreq) {
+        for (const auto& kv : coreBlockFreq) {
             if (kv.second > maxFreq) {
                 maxFreq = kv.second;
                 bestCoreID = kv.first;
             }
         }
-        if (samplePieceByID.count(bestCoreID)) {
-            dna.coreBlock = samplePieceByID[bestCoreID];
+        if (sampleByID.count(bestCoreID)) {
+            dna.coreBlock = sampleByID[bestCoreID];
             dna.coreBlock.scale = 1.0f;
             dna.coreBlock.rot = 0.0f;
         }
@@ -591,12 +627,11 @@ protected:
         g_slots[m_selectedSlot] = dna;
         refreshUI();
         Notification::create(
-            fmt::format("Da hoc xong Gen {} ({} vat lieu)!", m_selectedSlot + 1, dna.idCounts.size()),
+            fmt::format("Da hoc Gen {}: Dat({}) Tran({}) Ruot nho({})!", m_selectedSlot + 1, dna.floorPieces.size(), dna.ceilingPieces.size(), dna.microCoreItems.size()),
             NotificationIcon::Success
         )->show();
 }
-    // Tự động tìm các kênh màu hoàn toàn trống từ Channel 50 trở lên (không bao giờ đè màu cũ của map)
-    std::map<int, int> allocateSafeNewColors(LevelEditorLayer* editorLayer, const StyleDNA& dna) {
+    std::map<int, int> allocateSafeNewColors(LevelEditorLayer* editorLayer, const SemanticStyleDNA& dna) {
         std::map<int, int> channelMap;
         if (!editorLayer || !editorLayer->m_levelSettings || !editorLayer->m_levelSettings->m_effectManager) return channelMap;
         auto effMgr = editorLayer->m_levelSettings->m_effectManager;
@@ -632,7 +667,7 @@ protected:
         return (it != channelMap.end()) ? it->second : fallback;
     }
 
-    void generateColorAndMusicTriggers(std::stringstream& objStream, float minX, float maxX, float topY, const StyleDNA& dna, const std::map<int, int>& channelMap, bool hasSong) {
+    void generateColorAndMusicTriggers(std::stringstream& objStream, float minX, float maxX, float topY, const SemanticStyleDNA& dna, const std::map<int, int>& channelMap, bool hasSong) {
         float baseY = topY + 85.0f;
 
         int colorIdx = 0;
@@ -675,16 +710,16 @@ protected:
 
     void onDecorate(CCObject*) {
         if (!m_editorUI) return;
-        const StyleDNA& dna = g_slots[m_selectedSlot];
+        const SemanticStyleDNA& dna = g_slots[m_selectedSlot];
 
         if (!dna.hasData) {
-            FLAlertLayer::create("AutoDeco v13.0", "O Gen nay dang trong! Hay sang map khac bam HOC PHONG CACH truoc.", "OK")->show();
+            FLAlertLayer::create("AutoDeco v14.0", "O Gen nay dang trong! Hay sang map khac bam HOC DAT-TRAN-RUOT truoc.", "OK")->show();
             return;
         }
 
         auto selected = m_editorUI->getSelectedObjects();
         if (!selected || selected->count() == 0) {
-            FLAlertLayer::create("AutoDeco v13.0", "Hay boi den gameplay map cua ban truoc!", "OK")->show();
+            FLAlertLayer::create("AutoDeco v14.0", "Hay boi den gameplay map cua ban truoc!", "OK")->show();
             return;
         }
 
@@ -711,19 +746,17 @@ protected:
         }
 
         if (validBlocks.empty()) {
-            FLAlertLayer::create("AutoDeco v13.0", "Khong tim thay khoi gameplay hop le nao!", "OK")->show();
+            FLAlertLayer::create("AutoDeco v14.0", "Khong tim thay khoi gameplay hop le nao!", "OK")->show();
             return;
         }
 
         std::map<int, int> channelMap = allocateSafeNewColors(editorLayer, dna);
         int safeCoreBase = mapSafeColor(channelMap, dna.coreBlock.baseCol, 50);
         int safeCoreDet  = mapSafeColor(channelMap, dna.coreBlock.detailCol, 51);
-        int oldEdgeCol   = !dna.edgeDetails.empty() ? dna.edgeDetails[0].baseCol : dna.coreBlock.detailCol;
-        int safeEdgeCol  = mapSafeColor(channelMap, oldEdgeCol, safeCoreDet);
 
-        DecoPiece uniformPattern = !dna.innerPatterns.empty() ? dna.innerPatterns[0] : DecoPiece{211, 0.f, 1.0f, dna.coreBlock.detailCol, oldEdgeCol, 3};
+        DecoPiece uniformPattern = !dna.microCoreItems.empty() ? dna.microCoreItems[0] : DecoPiece{211, 0.f, 1.0f, 0, 0, dna.coreBlock.detailCol, safeCoreDet, 3};
         int safePatBase = mapSafeColor(channelMap, uniformPattern.baseCol, safeCoreDet);
-        int safePatDet  = mapSafeColor(channelMap, uniformPattern.detailCol, safeEdgeCol);
+        int safePatDet  = mapSafeColor(channelMap, uniformPattern.detailCol, safeCoreBase);
 
         std::stringstream objStream;
         float minX = 999999.f, maxX = -999999.f, topY = -999999.f;
@@ -741,7 +774,7 @@ protected:
             if (x > maxX) maxX = x;
             if (y > topY) topY = y;
 
-            // 1. Gai thật -> Gai giả khớp 1:1 hướng (rot, flipX, flipY) và kích cỡ To/Vừa/Nhỏ
+            // 1. Gai thật -> Gai giả khớp 1:1 hướng & kích cỡ To/Vừa/Nhỏ
             if (isRealSpikeID(id)) {
                 int fakeSpikeID = getMatchingFakeSpikeID(id);
                 objStream << "1," << fakeSpikeID
@@ -749,11 +782,11 @@ protected:
                           << ",4," << flipX << ",5," << flipY
                           << ",6," << rot << ",32," << scale
                           << ",20,5,21," << safeCoreBase
-                          << ",22," << safeEdgeCol << ",24,4;";
+                          << ",22," << safeCoreDet << ",24,4;";
                 continue;
             }
 
-            // 2. Dốc chéo -> Dốc gương 1.9 khớp 1:1 hướng (rot, flipX, flipY)
+            // 2. Dốc chéo -> Dốc gương 1.9 khớp 1:1 hướng
             if (isSlopeID(id)) {
                 int mirrorSlope = (id == 291 || id == 299 || id == 307 || id == 315 || id == 323 || id == 331 || (id >= 667 && id <= 674)) ? 331 : 330;
                 objStream << "1," << mirrorSlope
@@ -761,7 +794,7 @@ protected:
                           << ",4," << flipX << ",5," << flipY
                           << ",6," << rot << ",32," << scale
                           << ",20,3,21," << safeCoreBase
-                          << ",22," << safeEdgeCol << ",24,3;";
+                          << ",22," << safeCoreDet << ",24,3;";
                 continue;
             }
 
@@ -769,6 +802,7 @@ protected:
             int gy = static_cast<int>(std::round(y / 30.f)) * 30;
             int colIdx = gx / 30;
             int rowIdx = gy / 30;
+            int hash = getSpatialHash(gx, gy);
 
             bool hasTop = occupiedCoords.count({gx, gy + 30}) > 0;
             bool hasBot = occupiedCoords.count({gx, gy - 30}) > 0;
@@ -776,7 +810,7 @@ protected:
             bool hasRight = occupiedCoords.count({gx + 30, gy}) > 0;
             bool isCore = (hasTop && hasBot && hasLeft && hasRight);
 
-            // Layer 2 (20,2): Lõi nền
+            // Layer 2 (20,2): Lõi nền chính lấy từ map kia
             objStream << "1," << dna.coreBlock.id
                       << ",2," << x << ",3," << y
                       << ",6," << rot << ",32," << scale
@@ -788,30 +822,86 @@ protected:
             if (!isCore) {
                 float edgeOff = 14.2f * scale;
                 float thick = 0.08f * scale;
-                if (!hasTop)   objStream << "1,211,2," << x << ",3," << (y + edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << safeEdgeCol << ",24,5;";
-                if (!hasBot)   objStream << "1,211,2," << x << ",3," << (y - edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << safeEdgeCol << ",24,5;";
-                if (!hasLeft)  objStream << "1,211,2," << (x - edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << safeEdgeCol << ",24,5;";
-                if (!hasRight) objStream << "1,211,2," << (x + edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << safeEdgeCol << ",24,5;";
+                if (!hasTop)   objStream << "1,211,2," << x << ",3," << (y + edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << safeCoreDet << ",24,5;";
+                if (!hasBot)   objStream << "1,211,2," << x << ",3," << (y - edgeOff) << ",6,0,128," << scale << ",129," << thick << ",20,3,21," << safeCoreDet << ",24,5;";
+                if (!hasLeft)  objStream << "1,211,2," << (x - edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << safeCoreDet << ",24,5;";
+                if (!hasRight) objStream << "1,211,2," << (x + edgeOff) << ",3," << y << ",6,0,128," << thick << ",129," << scale << ",20,3,21," << safeCoreDet << ",24,5;";
             }
 
-            // Layer 4 (20,4): Chỉ đặt hoa văn nguyên cỡ 1.0x ở các ô ruột sâu (isCore) -> Không bao giờ làm vỡ layout chi tiết nhỏ
-            if (isCore && isPatternCellActive(colIdx, rowIdx)) {
-                objStream << "1," << uniformPattern.id
-                          << ",2," << x << ",3," << y
-                          << ",6," << uniformPattern.rot << ",32," << scale
-                          << ",20,4,21," << safePatBase
-                          << ",22," << safePatDet
-                          << ",24,3;";
+            // Layer 4 (20,4): Tận dụng toàn bộ các mảnh nhỏ nhỏ trong ruột từ map kia (kết hợp hoa văn liên tục)
+            if (isCore) {
+                if (isPatternCellActive(colIdx, rowIdx)) {
+                    objStream << "1," << uniformPattern.id
+                              << ",2," << x << ",3," << y
+                              << ",6," << uniformPattern.rot << ",32," << scale
+                              << ",20,4,21," << safePatBase
+                              << ",22," << safePatDet
+                              << ",24,3;";
+                } else if (!dna.microCoreItems.empty() && hash % 2 == 0) {
+                    const DecoPiece& micro = dna.microCoreItems[hash % dna.microCoreItems.size()];
+                    int mBase = mapSafeColor(channelMap, micro.baseCol, safeCoreDet);
+                    int mDet  = mapSafeColor(channelMap, micro.detailCol, safeCoreBase);
+                    objStream << "1," << micro.id
+                              << ",2," << x << ",3," << y
+                              << ",4," << micro.flipX << ",5," << micro.flipY
+                              << ",6," << micro.rot << ",32," << (micro.scale * scale)
+                              << ",20,4,21," << mBase
+                              << ",22," << mDet
+                              << ",24,3;";
+                }
             }
 
-            // Layer 5 (20,5): Gai giả ngoài mọc thẳng đứng trên mặt sàn hở (cách đều mỗi 3 cột)
-            if (!hasTop && allGameplayCoords.count({gx, gy + 30}) == 0 && (std::abs(colIdx) % 3 == 0)) {
-                objStream << "1,1889,2," << (x - 7.5f * scale) << ",3," << (y + 21.f * scale)
-                          << ",6,0,32," << (scale * 0.85f) << ",20,5,21," << safeCoreBase << ",22," << safeEdgeCol << ",24,4;"
-                          << "1,1890,2," << (x + 2.5f * scale) << ",3," << (y + 19.f * scale)
-                          << ",6,0,32," << (scale * 0.75f) << ",20,5,21," << safeCoreBase << ",22," << safeEdgeCol << ",24,4;"
-                          << "1,1891,2," << (x + 10.5f * scale) << ",3," << (y + 17.f * scale)
-                          << ",6,0,32," << (scale * 0.65f) << ",20,5,21," << safeCoreBase << ",22," << safeEdgeCol << ",24,4;";
+            // Layer 5 (20,5): Tận dụng chính các khối mặt Đất / Trần / Tường từ map kia đặt đúng ngữ cảnh
+            if (!hasTop && allGameplayCoords.count({gx, gy + 30}) == 0 && !dna.floorPieces.empty()) {
+                const DecoPiece& fp = dna.floorPieces[hash % dna.floorPieces.size()];
+                int fBase = mapSafeColor(channelMap, fp.baseCol, safeCoreBase);
+                int fDet  = mapSafeColor(channelMap, fp.detailCol, safeCoreDet);
+                objStream << "1," << fp.id
+                          << ",2," << x << ",3," << (y + 22.f * scale)
+                          << ",4," << fp.flipX << ",5," << fp.flipY
+                          << ",6," << fp.rot << ",32," << (fp.scale * scale)
+                          << ",20,5,21," << fBase
+                          << ",22," << fDet
+                          << ",24,4;";
+            }
+
+            if (!hasBot && allGameplayCoords.count({gx, gy - 30}) == 0 && !dna.ceilingPieces.empty()) {
+                const DecoPiece& cp = dna.ceilingPieces[hash % dna.ceilingPieces.size()];
+                int cBase = mapSafeColor(channelMap, cp.baseCol, safeCoreBase);
+                int cDet  = mapSafeColor(channelMap, cp.detailCol, safeCoreDet);
+                objStream << "1," << cp.id
+                          << ",2," << x << ",3," << (y - 22.f * scale)
+                          << ",4," << cp.flipX << ",5," << cp.flipY
+                          << ",6," << cp.rot << ",32," << (cp.scale * scale)
+                          << ",20,5,21," << cBase
+                          << ",22," << cDet
+                          << ",24,4;";
+            }
+
+            if (!hasLeft && allGameplayCoords.count({gx - 30, gy}) == 0 && !dna.leftWallPieces.empty() && hash % 2 == 0) {
+                const DecoPiece& lw = dna.leftWallPieces[hash % dna.leftWallPieces.size()];
+                int lBase = mapSafeColor(channelMap, lw.baseCol, safeCoreBase);
+                int lDet  = mapSafeColor(channelMap, lw.detailCol, safeCoreDet);
+                objStream << "1," << lw.id
+                          << ",2," << (x - 20.f * scale) << ",3," << y
+                          << ",4," << lw.flipX << ",5," << lw.flipY
+                          << ",6," << lw.rot << ",32," << (lw.scale * scale)
+                          << ",20,5,21," << lBase
+                          << ",22," << lDet
+                          << ",24,4;";
+            }
+
+            if (!hasRight && allGameplayCoords.count({gx + 30, gy}) == 0 && !dna.rightWallPieces.empty() && hash % 2 == 0) {
+                const DecoPiece& rw = dna.rightWallPieces[hash % dna.rightWallPieces.size()];
+                int rBase = mapSafeColor(channelMap, rw.baseCol, safeCoreBase);
+                int rDet  = mapSafeColor(channelMap, rw.detailCol, safeCoreDet);
+                objStream << "1," << rw.id
+                          << ",2," << (x + 20.f * scale) << ",3," << y
+                          << ",4," << rw.flipX << ",5," << rw.flipY
+                          << ",6," << rw.rot << ",32," << (rw.scale * scale)
+                          << ",20,5,21," << rBase
+                          << ",22," << rDet
+                          << ",24,4;";
             }
         }
 
@@ -827,7 +917,7 @@ protected:
 
         this->onClose(nullptr);
         Notification::create(
-            fmt::format("Hoan tat Gen {} (Kenh mau moi 50+, 0% hong map)!", m_selectedSlot + 1),
+            fmt::format("Hoan tat Gen {} (Tan dung 100% khoi map goc)!", m_selectedSlot + 1),
             NotificationIcon::Success
         )->show();
     }
