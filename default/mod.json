@@ -1,17 +1,35 @@
 {
-	"geode": "{{ geode }}",
+	"geode": "4.0.0",
 	"gd": {
 		"win": "2.2091",
 		"android": "2.2091",
 		"mac": "2.2091",
 		"ios": "2.2091"
 	},
-	"id": "{{ id }}",
-	"name": "{{ name }}",
-	"version": "{{ version }}",
-	"developer": "{{ developer }}",
-	"description": "{{ description }}",
-	"dependencies": {
-		"geode.node-ids": ">=v1.23.3"
+	"id": "kiet.ai_companion",
+	"name": "AI Companion",
+	"version": "v1.0.0",
+	"developer": "Kiet",
+	"description": "Tro ly AI ca khia tu chup man hinh, tro chuyen va co giong noi khong lag FPS",
+	"dependencies": [
+		{
+			"id": "geode.node-ids",
+			"version": ">=v1.13.0",
+			"importance": "required"
+		}
+	],
+	"settings": {
+		"auto-capture": {
+			"type": "bool",
+			"name": "Tu dong chup man hinh (60s)",
+			"description": "Bat/tat tinh nang AI tu nhin man hinh moi 60 giay de nhan xet",
+			"default": true
+		},
+		"voice-type": {
+			"type": "string",
+			"name": "Giong doc AI",
+			"description": "Chon giong doc (vietnamese, brian, amy, mizuki, off)",
+			"default": "vietnamese"
+		}
 	}
 }
